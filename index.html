@@ -1,0 +1,1274 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>네이버 시계 - 표준시, 스톱워치, 타이머, 알람, 세계시간</title>
+    <meta name="description" content="대한민국 표준시(KST) 기반의 실시간 디지털·아날로그 시계, 밀리초 표시, 스톱워치, 타이머, 알람, 세계시간을 제공하는 웹 시계입니다.">
+    <meta name="theme-color" content="#03C75A">
+    <!-- Open Graph (SNS 공유 미리보기용) -->
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="네이버 시계">
+    <meta property="og:description" content="실시간 표준시, 밀리초(0.01초), 스톱워치, 타이머, 알람, 세계시간">
+    <!-- 인라인 SVG 파비콘 (외부 이미지 파일 불필요) -->
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%2303C75A'/><text x='16' y='22' text-anchor='middle' font-family='sans-serif' font-weight='800' font-size='18' fill='white'>N</text></svg>">
+
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Tone.js CDN (알람 및 타이머 사운드 생성용) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <!-- Google Fonts: Noto Sans KR & Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <!-- Tailwind 커스텀 설정 -->
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        naver: {
+                            DEFAULT: '#03C75A',
+                            hover: '#02B351',
+                            light: '#E6F9EE',
+                            dark: '#009E46'
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['"Noto Sans KR"', 'Inter', 'sans-serif'],
+                        mono: ['Inter', '"Noto Sans KR"', 'sans-serif']
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* 숫자 자간 흔들림 방지 (Tabular Numbers) */
+        .tabular-nums {
+            font-variant-numeric: tabular-nums;
+        }
+        /* 스크롤바 숨김 유틸리티 (탭 바 모바일 스크롤용) */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        /* 아날로그 시계 바늘 중심점 */
+        .clock-hand {
+            transform-origin: bottom center;
+        }
+    </style>
+</head>
+<body class="bg-[#F5F6F8] dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 font-sans min-h-screen flex flex-col items-center justify-center p-3 sm:p-6 transition-colors duration-200 selection:bg-naver/20">
+
+    <!-- 메인 컨테이너 (네이버 검색 위젯 카드 스타일) -->
+    <main id="appContainer" class="w-full max-w-2xl bg-white dark:bg-zinc-900 rounded-2xl shadow-[0_4px_24px_rgba(0,0,0,0.06)] dark:shadow-[0_4px_24px_rgba(0,0,0,0.4)] border border-zinc-200/80 dark:border-zinc-800 overflow-hidden transition-all duration-200">
+        
+        <!-- 상단 헤더 영역 -->
+        <header class="flex items-center justify-between px-5 py-4 border-b border-zinc-100 dark:border-zinc-800">
+            <div class="flex items-center gap-2.5">
+                <!-- 네이버 스타일 로고 배지 -->
+                <div class="w-7 h-7 rounded-lg bg-naver flex items-center justify-center text-white font-extrabold text-sm shadow-sm select-none">
+                    N
+                </div>
+                <h1 class="text-lg font-bold tracking-tight text-zinc-900 dark:text-white flex items-center gap-2">
+                    시계
+                    <span class="hidden sm:inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-naver/10 text-naver">
+                        <span class="w-1.5 h-1.5 rounded-full bg-naver animate-pulse"></span>
+                        표준시 KST
+                    </span>
+                </h1>
+            </div>
+
+            <!-- 우측 유틸리티 버튼 (다크모드, 전체화면) -->
+            <div class="flex items-center gap-1.5">
+                <button id="btnThemeToggle" type="button" title="테마 변경" aria-label="다크모드 전환"
+                    class="p-2 rounded-xl text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors">
+                    <!-- 달 아이콘 (라이트모드 시 표시) -->
+                    <svg id="iconMoon" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z" />
+                    </svg>
+                    <!-- 해 아이콘 (다크모드 시 표시) -->
+                    <svg id="iconSun" class="w-5 h-5 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2.25m6.364.386l-1.591 1.591M21 12h-2.25m-.386 6.364l-1.591-1.591M12 18.75V21m-4.773-4.227l-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z" />
+                    </svg>
+                </button>
+                <button id="btnFullscreen" type="button" title="전체화면" aria-label="전체화면 전환"
+                    class="p-2 rounded-xl text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 3.75v4.5m0-4.5h4.5m-4.5 0L9 9M3.75 20.25v-4.5m0 4.5h4.5m-4.5 0L9 15M20.25 3.75h-4.5m4.5 0v4.5m0-4.5L15 9m5.25 11.25h-4.5m4.5 0v-4.5m0 4.5L15 15" />
+                    </svg>
+                </button>
+            </div>
+        </header>
+
+        <!-- 네비게이션 탭 바 -->
+        <nav class="flex border-b border-zinc-100 dark:border-zinc-800 overflow-x-auto no-scrollbar bg-zinc-50/50 dark:bg-zinc-900/50" role="tablist">
+            <button data-tab="clock" role="tab" aria-selected="true"
+                class="tab-btn flex-1 min-w-[84px] py-3.5 px-3 text-sm font-bold text-naver border-b-2 border-naver transition-colors whitespace-nowrap">
+                현재시간
+            </button>
+            <button data-tab="stopwatch" role="tab" aria-selected="false"
+                class="tab-btn flex-1 min-w-[84px] py-3.5 px-3 text-sm font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 border-b-2 border-transparent transition-colors whitespace-nowrap">
+                스톱워치
+            </button>
+            <button data-tab="timer" role="tab" aria-selected="false"
+                class="tab-btn flex-1 min-w-[84px] py-3.5 px-3 text-sm font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 border-b-2 border-transparent transition-colors whitespace-nowrap">
+                타이머
+            </button>
+            <button data-tab="alarm" role="tab" aria-selected="false"
+                class="tab-btn flex-1 min-w-[84px] py-3.5 px-3 text-sm font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 border-b-2 border-transparent transition-colors whitespace-nowrap relative">
+                알람
+                <span id="alarmBadge" class="hidden ml-1 inline-flex items-center justify-center w-4 h-4 text-[10px] font-bold bg-naver text-white rounded-full">0</span>
+            </button>
+            <button data-tab="world" role="tab" aria-selected="false"
+                class="tab-btn flex-1 min-w-[84px] py-3.5 px-3 text-sm font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 border-b-2 border-transparent transition-colors whitespace-nowrap">
+                세계시간
+            </button>
+        </nav>
+
+        <!-- 탭 콘텐츠 영역 -->
+        <div class="p-5 sm:p-8 min-h-[380px] flex flex-col justify-between">
+
+            <!-- ========================================== -->
+            <!-- 1. 현재시간 (Current Time) 패널             -->
+            <!-- ========================================== -->
+            <section id="panel-clock" class="tab-panel flex flex-col items-center justify-center flex-1">
+                <!-- 날짜 표시 -->
+                <div id="clockDate" class="text-base sm:text-lg font-medium text-zinc-500 dark:text-zinc-400 mb-3 tracking-tight">
+                    0000년 00월 00일 (월)
+                </div>
+
+                <!-- 디지털 시계 뷰 -->
+                <div id="digitalClockView" class="flex flex-col items-center justify-center my-4 sm:my-6 w-full">
+                    <div class="flex items-baseline justify-center gap-2 sm:gap-3 flex-wrap">
+                        <!-- 오전/오후 배지 -->
+                        <span id="clockAmPm" class="text-xl sm:text-2xl font-bold text-naver tracking-tight">
+                            오전
+                        </span>
+                        <!-- 시:분:초 -->
+                        <div class="flex items-baseline font-extrabold tracking-tight text-zinc-900 dark:text-white tabular-nums">
+                            <span id="clockTimeMain" class="text-5xl sm:text-7xl leading-none">00:00:00</span>
+                            <span id="clockMillis" class="hidden text-2xl sm:text-3xl font-bold text-naver ml-1">.00</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 아날로그 시계 뷰 (기본 숨김) -->
+                <div id="analogClockView" class="hidden my-4 flex items-center justify-center">
+                    <div class="relative w-52 h-52 sm:w-60 sm:h-60 rounded-full border-4 border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/60 shadow-inner flex items-center justify-center">
+                        <!-- 시계 눈금 (JS로 생성) -->
+                        <div id="analogTicks" class="absolute inset-0"></div>
+                        <!-- 시침 -->
+                        <div id="handHour" class="clock-hand absolute bottom-1/2 left-1/2 -translate-x-1/2 w-1.5 h-14 sm:h-16 bg-zinc-800 dark:bg-zinc-100 rounded-full"></div>
+                        <!-- 분침 -->
+                        <div id="handMinute" class="clock-hand absolute bottom-1/2 left-1/2 -translate-x-1/2 w-1 h-20 sm:h-24 bg-zinc-600 dark:bg-zinc-300 rounded-full"></div>
+                        <!-- 초침 (네이버 그린) -->
+                        <div id="handSecond" class="clock-hand absolute bottom-1/2 left-1/2 -translate-x-1/2 w-0.5 bg-naver rounded-full" style="height: 44%;"></div>
+                        <!-- 중앙 핀 -->
+                        <div class="absolute w-3 h-3 rounded-full bg-naver border-2 border-white dark:border-zinc-900 z-10"></div>
+                    </div>
+                </div>
+
+                <!-- 하단 옵션 컨트롤 바 -->
+                <div class="w-full mt-6 pt-5 border-t border-zinc-100 dark:border-zinc-800 flex flex-wrap items-center justify-center gap-2 sm:gap-3">
+                    <!-- 24시간제 버튼 -->
+                    <button id="opt24Hour" type="button"
+                        class="opt-pill px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 hover:border-naver transition-all flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-zinc-300 dark:bg-zinc-600 dot"></span>
+                        24시간제
+                    </button>
+
+                    <!-- 밀리초 표시 버튼 (티켓팅/수강신청용) -->
+                    <button id="optMillis" type="button"
+                        class="opt-pill px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 hover:border-naver transition-all flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-zinc-300 dark:bg-zinc-600 dot"></span>
+                        밀리초(0.01초)
+                    </button>
+
+                    <!-- 아날로그/디지털 전환 버튼 -->
+                    <button id="optAnalog" type="button"
+                        class="opt-pill px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 hover:border-naver transition-all flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-zinc-300 dark:bg-zinc-600 dot"></span>
+                        아날로그
+                    </button>
+
+                    <!-- 정각/초침 사운드 버튼 -->
+                    <button id="optTickSound" type="button"
+                        class="opt-pill px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 hover:border-naver transition-all flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-zinc-300 dark:bg-zinc-600 dot"></span>
+                        초침 소리
+                    </button>
+                </div>
+            </section>
+
+            <!-- ========================================== -->
+            <!-- 2. 스톱워치 (Stopwatch) 패널                -->
+            <!-- ========================================== -->
+            <section id="panel-stopwatch" class="tab-panel hidden flex-col items-center flex-1">
+                <!-- 스톱워치 디스플레이 -->
+                <div class="my-6 text-center">
+                    <div class="text-5xl sm:text-6xl font-extrabold tracking-tight text-zinc-900 dark:text-white tabular-nums">
+                        <span id="swMain">00:00</span><span id="swCentis" class="text-3xl sm:text-4xl text-naver">.00</span>
+                    </div>
+                    <p id="swLapCurrent" class="text-sm text-zinc-400 dark:text-zinc-500 mt-2 tabular-nums h-5">
+                        <!-- 현재 구간 시간 표시 -->
+                    </p>
+                </div>
+
+                <!-- 컨트롤 버튼 -->
+                <div class="flex items-center justify-center gap-3 w-full max-w-sm mb-6">
+                    <button id="btnSwStartPause" type="button"
+                        class="flex-1 py-3 px-5 rounded-xl font-bold text-sm sm:text-base bg-naver hover:bg-naver-hover text-white shadow-sm transition-all active:scale-95">
+                        시작
+                    </button>
+                    <button id="btnSwLap" type="button" disabled
+                        class="flex-1 py-3 px-5 rounded-xl font-bold text-sm sm:text-base bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-700 disabled:opacity-40 disabled:cursor-not-allowed transition-all active:scale-95">
+                        구간기록
+                    </button>
+                    <button id="btnSwReset" type="button" disabled
+                        class="py-3 px-4 rounded-xl font-semibold text-sm sm:text-base border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 disabled:opacity-40 disabled:cursor-not-allowed transition-all active:scale-95">
+                        초기화
+                    </button>
+                </div>
+
+                <!-- 구간 기록 테이블 -->
+                <div id="swLapContainer" class="w-full max-h-52 overflow-y-auto rounded-xl border border-zinc-100 dark:border-zinc-800 hidden">
+                    <table class="w-full text-sm text-left">
+                        <thead class="bg-zinc-50 dark:bg-zinc-800/70 text-zinc-500 dark:text-zinc-400 text-xs sticky top-0">
+                            <tr>
+                                <th class="py-2.5 px-4 font-medium">구간</th>
+                                <th class="py-2.5 px-4 font-medium text-right">구간시간</th>
+                                <th class="py-2.5 px-4 font-medium text-right">전체시간</th>
+                            </tr>
+                        </thead>
+                        <tbody id="swLapList" class="divide-y divide-zinc-100 dark:divide-zinc-800 tabular-nums">
+                            <!-- JS로 구간 기록 추가 -->
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- ========================================== -->
+            <!-- 3. 타이머 (Timer) 패널                      -->
+            <!-- ========================================== -->
+            <section id="panel-timer" class="tab-panel hidden flex-col items-center justify-center flex-1">
+                <!-- 타이머 설정 뷰 (정지 상태일 때) -->
+                <div id="timerSetupView" class="w-full flex flex-col items-center">
+                    <div class="flex items-center justify-center gap-2 sm:gap-4 my-4">
+                        <!-- 시 -->
+                        <div class="flex flex-col items-center">
+                            <label for="timerHour" class="text-xs text-zinc-400 mb-1">시간</label>
+                            <input id="timerHour" type="number" min="0" max="99" value="00"
+                                class="w-20 sm:w-24 text-center text-4xl sm:text-5xl font-extrabold tabular-nums py-2 rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 focus:border-naver focus:ring-2 focus:ring-naver/20 outline-none transition-all">
+                        </div>
+                        <span class="text-3xl sm:text-4xl font-bold text-zinc-300 dark:text-zinc-600 mt-5">:</span>
+                        <!-- 분 -->
+                        <div class="flex flex-col items-center">
+                            <label for="timerMin" class="text-xs text-zinc-400 mb-1">분</label>
+                            <input id="timerMin" type="number" min="0" max="59" value="05"
+                                class="w-20 sm:w-24 text-center text-4xl sm:text-5xl font-extrabold tabular-nums py-2 rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 focus:border-naver focus:ring-2 focus:ring-naver/20 outline-none transition-all">
+                        </div>
+                        <span class="text-3xl sm:text-4xl font-bold text-zinc-300 dark:text-zinc-600 mt-5">:</span>
+                        <!-- 초 -->
+                        <div class="flex flex-col items-center">
+                            <label for="timerSec" class="text-xs text-zinc-400 mb-1">초</label>
+                            <input id="timerSec" type="number" min="0" max="59" value="00"
+                                class="w-20 sm:w-24 text-center text-4xl sm:text-5xl font-extrabold tabular-nums py-2 rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 focus:border-naver focus:ring-2 focus:ring-naver/20 outline-none transition-all">
+                        </div>
+                    </div>
+
+                    <!-- 빠른 시간 추가 버튼 -->
+                    <div class="flex flex-wrap justify-center gap-2 mt-3 mb-6">
+                        <button type="button" data-add-sec="10" class="timer-preset px-3 py-1.5 rounded-lg text-xs font-semibold bg-zinc-100 dark:bg-zinc-800 hover:bg-naver/10 hover:text-naver transition-colors">+10초</button>
+                        <button type="button" data-add-sec="30" class="timer-preset px-3 py-1.5 rounded-lg text-xs font-semibold bg-zinc-100 dark:bg-zinc-800 hover:bg-naver/10 hover:text-naver transition-colors">+30초</button>
+                        <button type="button" data-add-sec="60" class="timer-preset px-3 py-1.5 rounded-lg text-xs font-semibold bg-zinc-100 dark:bg-zinc-800 hover:bg-naver/10 hover:text-naver transition-colors">+1분</button>
+                        <button type="button" data-add-sec="300" class="timer-preset px-3 py-1.5 rounded-lg text-xs font-semibold bg-zinc-100 dark:bg-zinc-800 hover:bg-naver/10 hover:text-naver transition-colors">+5분</button>
+                        <button type="button" data-add-sec="600" class="timer-preset px-3 py-1.5 rounded-lg text-xs font-semibold bg-zinc-100 dark:bg-zinc-800 hover:bg-naver/10 hover:text-naver transition-colors">+10분</button>
+                    </div>
+                </div>
+
+                <!-- 타이머 실행 뷰 (원형 프로그레스 바) -->
+                <div id="timerRunningView" class="hidden flex-col items-center justify-center my-2">
+                    <div class="relative w-52 h-52 sm:w-56 sm:h-56 flex items-center justify-center">
+                        <svg class="w-full h-full -rotate-90" viewBox="0 0 120 120">
+                            <circle cx="60" cy="60" r="54" fill="none" stroke="currentColor" stroke-width="6" class="text-zinc-100 dark:text-zinc-800"></circle>
+                            <circle id="timerProgressCircle" cx="60" cy="60" r="54" fill="none" stroke="#03C75A" stroke-width="6" stroke-linecap="round"
+                                stroke-dasharray="339.292" stroke-dashoffset="0" class="transition-all duration-200"></circle>
+                        </svg>
+                        <div class="absolute inset-0 flex flex-col items-center justify-center">
+                            <span id="timerCountdownText" class="text-3xl sm:text-4xl font-extrabold tabular-nums tracking-tight">05:00</span>
+                            <span id="timerEndTime" class="text-xs text-zinc-400 mt-1">종료 예정 --:--</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 타이머 컨트롤 버튼 -->
+                <div class="flex items-center justify-center gap-3 w-full max-w-xs mt-4">
+                    <button id="btnTimerStartPause" type="button"
+                        class="flex-1 py-3 px-6 rounded-xl font-bold text-sm sm:text-base bg-naver hover:bg-naver-hover text-white shadow-sm transition-all active:scale-95">
+                        시작
+                    </button>
+                    <button id="btnTimerReset" type="button"
+                        class="py-3 px-5 rounded-xl font-semibold text-sm sm:text-base border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-all active:scale-95">
+                        초기화
+                    </button>
+                </div>
+            </section>
+
+            <!-- ========================================== -->
+            <!-- 4. 알람 (Alarm) 패널                        -->
+            <!-- ========================================== -->
+            <section id="panel-alarm" class="tab-panel hidden flex-col flex-1">
+                <!-- 새 알람 추가 폼 -->
+                <div class="bg-zinc-50 dark:bg-zinc-800/60 p-4 rounded-xl border border-zinc-200/70 dark:border-zinc-700/70 mb-5">
+                    <div class="flex flex-wrap items-center gap-2.5">
+                        <select id="alarmAmPm" class="px-3 py-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-sm font-semibold outline-none focus:border-naver">
+                            <option value="AM">오전</option>
+                            <option value="PM">오후</option>
+                        </select>
+                        <input id="alarmHour" type="number" min="1" max="12" value="7" aria-label="알람 시"
+                            class="w-16 px-2 py-2.5 text-center rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-sm font-bold tabular-nums outline-none focus:border-naver">
+                        <span class="font-bold text-zinc-400">:</span>
+                        <input id="alarmMin" type="number" min="0" max="59" value="30" aria-label="알람 분"
+                            class="w-16 px-2 py-2.5 text-center rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-sm font-bold tabular-nums outline-none focus:border-naver">
+                        <input id="alarmLabel" type="text" placeholder="알람 이름 (선택)" maxlength="20"
+                            class="flex-1 min-w-[120px] px-3 py-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-sm outline-none focus:border-naver">
+                        <button id="btnAddAlarm" type="button"
+                            class="px-4 py-2.5 rounded-xl bg-naver hover:bg-naver-hover text-white text-sm font-bold shadow-sm transition-all active:scale-95 whitespace-nowrap">
+                            + 추가
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 알람 목록 -->
+                <div id="alarmList" class="space-y-2.5 max-h-60 overflow-y-auto pr-1">
+                    <!-- JS로 알람 항목 렌더링 -->
+                </div>
+                <div id="alarmEmpty" class="flex-1 flex flex-col items-center justify-center text-zinc-400 dark:text-zinc-500 py-10 text-sm">
+                    <svg class="w-10 h-10 mb-2 opacity-40" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75v-.7V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0" />
+                    </svg>
+                    설정된 알람이 없습니다.
+                </div>
+            </section>
+
+            <!-- ========================================== -->
+            <!-- 5. 세계시간 (World Clock) 패널              -->
+            <!-- ========================================== -->
+            <section id="panel-world" class="tab-panel hidden flex-col flex-1">
+                <div class="flex items-center justify-between mb-4">
+                    <span class="text-xs font-medium text-zinc-500 dark:text-zinc-400">주요 도시 실시간 시간 (서울 기준 시차)</span>
+                </div>
+                <div id="worldClockGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-80 overflow-y-auto pr-1">
+                    <!-- JS로 세계 주요 도시 카드 렌더링 -->
+                </div>
+            </section>
+
+        </div>
+
+        <!-- 하단 푸터 정보 -->
+        <footer class="px-5 py-3 bg-zinc-50 dark:bg-zinc-900/80 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between text-[11px] text-zinc-400 dark:text-zinc-500">
+            <span>기기 표준시 동기화 중</span>
+            <span id="footerTimeInfo" class="tabular-nums">UTC+9 (대한민국)</span>
+        </footer>
+    </main>
+
+    <!-- 커스텀 알림 모달 (alert 대신 사용 - 타이머/알람 울림용) -->
+    <div id="alertModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+        <div class="bg-white dark:bg-zinc-900 rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-zinc-200 dark:border-zinc-800 text-center transform transition-all">
+            <div class="w-14 h-14 mx-auto mb-4 rounded-full bg-naver/15 text-naver flex items-center justify-center animate-bounce">
+                <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75v-.7V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0" />
+                </svg>
+            </div>
+            <h2 id="alertModalTitle" class="text-xl font-bold text-zinc-900 dark:text-white mb-1">알람</h2>
+            <p id="alertModalMessage" class="text-sm text-zinc-500 dark:text-zinc-400 mb-6">설정한 시간이 되었습니다.</p>
+            <div class="flex gap-2">
+                <button id="btnModalSnooze" type="button" class="hidden flex-1 py-3 rounded-xl font-semibold text-sm bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors">
+                    5분 뒤 다시
+                </button>
+                <button id="btnModalDismiss" type="button" class="flex-1 py-3 rounded-xl font-bold text-sm bg-naver hover:bg-naver-hover text-white transition-colors">
+                    확인 (소리 끄기)
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 토스트 메시지 (간단한 안내용) -->
+    <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-zinc-900/90 dark:bg-zinc-100/95 text-white dark:text-zinc-900 text-xs sm:text-sm font-medium shadow-lg opacity-0 pointer-events-none transition-opacity duration-200">
+        안내 메시지
+    </div>
+
+    <!-- 애플리케이션 메인 스크립트 -->
+    <script>
+        (function () {
+            'use strict';
+
+            // =========================================================================
+            // 1. 전역 상태 및 유틸리티
+            // =========================================================================
+            const state = {
+                activeTab: 'clock',
+                // 현재시간 옵션
+                is24Hour: false,
+                showMillis: false,
+                isAnalog: false,
+                tickSound: false,
+                lastSecond: -1,
+                // 스톱워치 상태
+                swRunning: false,
+                swStartTime: 0,
+                swElapsed: 0,
+                swLastLapTotal: 0,
+                swLaps: [],
+                // 타이머 상태
+                timerRunning: false,
+                timerPaused: false,
+                timerTotalMs: 0,
+                timerRemainingMs: 0,
+                timerEndTimestamp: 0,
+                // 알람 목록 (localStorage 연동)
+                alarms: [],
+                lastTriggeredMinuteKey: '',
+                // 사운드 반복 인터벌
+                alarmSoundInterval: null
+            };
+
+            const DAYS_KO = ['일', '월', '화', '수', '목', '금', '토'];
+            const WORLD_CITIES = [
+                { name: '서울', country: '대한민국', tz: 'Asia/Seoul' },
+                { name: '도쿄', country: '일본', tz: 'Asia/Tokyo' },
+                { name: '뉴욕', country: '미국', tz: 'America/New_York' },
+                { name: '로스앤젤레스', country: '미국', tz: 'America/Los_Angeles' },
+                { name: '런던', country: '영국', tz: 'Europe/London' },
+                { name: '파리', country: '프랑스', tz: 'Europe/Paris' },
+                { name: '시드니', country: '호주', tz: 'Australia/Sydney' },
+                { name: '방콕', country: '태국', tz: 'Asia/Bangkok' }
+            ];
+
+            // 숫자 두 자리 포맷팅
+            function pad2(n) {
+                return String(Math.floor(Math.max(0, n))).padStart(2, '0');
+            }
+
+            // 토스트 알림 표시
+            let toastTimer = null;
+            function showToast(msg) {
+                const toast = document.getElementById('toast');
+                toast.textContent = msg;
+                toast.classList.remove('opacity-0');
+                clearTimeout(toastTimer);
+                toastTimer = setTimeout(() => {
+                    toast.classList.add('opacity-0');
+                }, 2200);
+            }
+
+            // =========================================================================
+            // 2. Tone.js 사운드 엔진 (외부 음원 URL 없이 합성음 생성)
+            // =========================================================================
+            let synth = null;
+            let tickSynth = null;
+
+            async function ensureAudioReady() {
+                try {
+                    if (typeof Tone !== 'undefined' && Tone.context.state !== 'running') {
+                        await Tone.start();
+                    }
+                    if (!synth && typeof Tone !== 'undefined') {
+                        synth = new Tone.PolySynth(Tone.Synth, {
+                            oscillator: { type: 'sine' },
+                            envelope: { attack: 0.02, decay: 0.2, sustain: 0.2, release: 0.6 }
+                        }).toDestination();
+                        synth.volume.value = -8;
+                    }
+                    if (!tickSynth && typeof Tone !== 'undefined') {
+                        tickSynth = new Tone.MembraneSynth({
+                            pitchDecay: 0.008,
+                            octaves: 2,
+                            envelope: { attack: 0.001, decay: 0.03, sustain: 0 }
+                        }).toDestination();
+                        tickSynth.volume.value = -22;
+                    }
+                } catch (err) {
+                    console.warn('Audio init skipped:', err);
+                }
+            }
+
+            function playTick() {
+                try {
+                    if (tickSynth && Tone.context.state === 'running') {
+                        tickSynth.triggerAttackRelease('C5', '32n');
+                    }
+                } catch (e) {}
+            }
+
+            function playAlarmChime() {
+                try {
+                    if (synth && Tone.context.state === 'running') {
+                        const now = Tone.now();
+                        synth.triggerAttackRelease('E5', '8n', now);
+                        synth.triggerAttackRelease('G#5', '8n', now + 0.16);
+                        synth.triggerAttackRelease('B5', '4n', now + 0.32);
+                    }
+                } catch (e) {}
+            }
+
+            function startRepeatingAlarmSound() {
+                stopRepeatingAlarmSound();
+                ensureAudioReady().then(() => {
+                    playAlarmChime();
+                    state.alarmSoundInterval = setInterval(playAlarmChime, 1600);
+                });
+            }
+
+            function stopRepeatingAlarmSound() {
+                if (state.alarmSoundInterval) {
+                    clearInterval(state.alarmSoundInterval);
+                    state.alarmSoundInterval = null;
+                }
+            }
+
+            // =========================================================================
+            // 3. 모달 제어 (알람/타이머 종료 알림)
+            // =========================================================================
+            const alertModal = document.getElementById('alertModal');
+            const alertModalTitle = document.getElementById('alertModalTitle');
+            const alertModalMessage = document.getElementById('alertModalMessage');
+            const btnModalSnooze = document.getElementById('btnModalSnooze');
+            const btnModalDismiss = document.getElementById('btnModalDismiss');
+            let currentSnoozeLabel = '';
+
+            function openAlertModal(title, message, allowSnooze = false, label = '') {
+                alertModalTitle.textContent = title;
+                alertModalMessage.textContent = message;
+                currentSnoozeLabel = label;
+                if (allowSnooze) {
+                    btnModalSnooze.classList.remove('hidden');
+                } else {
+                    btnModalSnooze.classList.add('hidden');
+                }
+                alertModal.classList.remove('hidden');
+                alertModal.classList.add('flex');
+                startRepeatingAlarmSound();
+            }
+
+            function closeAlertModal() {
+                alertModal.classList.add('hidden');
+                alertModal.classList.remove('flex');
+                stopRepeatingAlarmSound();
+            }
+
+            btnModalDismiss.addEventListener('click', closeAlertModal);
+            btnModalSnooze.addEventListener('click', () => {
+                // 5분 뒤 알람 자동 추가
+                const snoozeDate = new Date(Date.now() + 5 * 60 * 1000);
+                addAlarmItem(snoozeDate.getHours(), snoozeDate.getMinutes(), `${currentSnoozeLabel || '알람'} (5분 뒤)`);
+                closeAlertModal();
+                showToast('5분 뒤에 다시 울립니다.');
+            });
+
+            // =========================================================================
+            // 4. 테마(다크모드) 및 전체화면 제어
+            // =========================================================================
+            const btnThemeToggle = document.getElementById('btnThemeToggle');
+            const iconMoon = document.getElementById('iconMoon');
+            const iconSun = document.getElementById('iconSun');
+
+            function applyTheme(isDark) {
+                if (isDark) {
+                    document.documentElement.classList.add('dark');
+                    iconMoon.classList.add('hidden');
+                    iconSun.classList.remove('hidden');
+                } else {
+                    document.documentElement.classList.remove('dark');
+                    iconMoon.classList.remove('hidden');
+                    iconSun.classList.add('hidden');
+                }
+                try {
+                    localStorage.setItem('naver_clock_theme', isDark ? 'dark' : 'light');
+                } catch (e) {}
+            }
+
+            // 초기 시스템/저장 테마 적용
+            (function initTheme() {
+                try {
+                    const saved = localStorage.getItem('naver_clock_theme');
+                    if (saved) {
+                        applyTheme(saved === 'dark');
+                    } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+                        applyTheme(true);
+                    }
+                } catch (e) {}
+            })();
+
+            btnThemeToggle.addEventListener('click', () => {
+                const isDark = document.documentElement.classList.contains('dark');
+                applyTheme(!isDark);
+            });
+
+            // 전체화면 전환
+            document.getElementById('btnFullscreen').addEventListener('click', () => {
+                try {
+                    if (!document.fullscreenElement) {
+                        document.documentElement.requestFullscreen().catch(() => {
+                            showToast('현재 환경에서는 전체화면을 지원하지 않습니다.');
+                        });
+                    } else {
+                        document.exitFullscreen();
+                    }
+                } catch (e) {
+                    showToast('전체화면 전환을 지원하지 않는 브라우저입니다.');
+                }
+            });
+
+            // =========================================================================
+            // 5. 탭 네비게이션
+            // =========================================================================
+            const tabBtns = document.querySelectorAll('.tab-btn');
+            const tabPanels = document.querySelectorAll('.tab-panel');
+
+            tabBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const target = btn.dataset.tab;
+                    state.activeTab = target;
+
+                    tabBtns.forEach(b => {
+                        const isActive = b.dataset.tab === target;
+                        b.setAttribute('aria-selected', isActive);
+                        if (isActive) {
+                            b.classList.add('text-naver', 'border-naver', 'font-bold');
+                            b.classList.remove('text-zinc-500', 'dark:text-zinc-400', 'border-transparent', 'font-medium');
+                        } else {
+                            b.classList.remove('text-naver', 'border-naver', 'font-bold');
+                            b.classList.add('text-zinc-500', 'dark:text-zinc-400', 'border-transparent', 'font-medium');
+                        }
+                    });
+
+                    tabPanels.forEach(p => {
+                        if (p.id === `panel-${target}`) {
+                            p.classList.remove('hidden');
+                            p.classList.add('flex');
+                        } else {
+                            p.classList.add('hidden');
+                            p.classList.remove('flex');
+                        }
+                    });
+
+                    if (target === 'world') {
+                        updateWorldClocks();
+                    }
+                });
+            });
+
+            // =========================================================================
+            // 6. 현재시간 (디지털 + 아날로그 + 옵션)
+            // =========================================================================
+            const clockDateEl = document.getElementById('clockDate');
+            const clockAmPmEl = document.getElementById('clockAmPm');
+            const clockTimeMainEl = document.getElementById('clockTimeMain');
+            const clockMillisEl = document.getElementById('clockMillis');
+            const digitalClockView = document.getElementById('digitalClockView');
+            const analogClockView = document.getElementById('analogClockView');
+            const handHour = document.getElementById('handHour');
+            const handMinute = document.getElementById('handMinute');
+            const handSecond = document.getElementById('handSecond');
+
+            // 아날로그 시계 60개 눈금 생성
+            (function createAnalogTicks() {
+                const container = document.getElementById('analogTicks');
+                for (let i = 0; i < 60; i++) {
+                    const tick = document.createElement('div');
+                    const isHour = i % 5 === 0;
+                    tick.className = 'absolute left-1/2 top-0 bottom-0 -translate-x-1/2';
+                    tick.style.transform = `translateX(-50%) rotate(${i * 6}deg)`;
+                    const mark = document.createElement('div');
+                    mark.className = isHour
+                        ? 'w-1 h-3 bg-zinc-400 dark:bg-zinc-500 rounded-full mx-auto mt-1.5'
+                        : 'w-0.5 h-1.5 bg-zinc-200 dark:bg-zinc-700 rounded-full mx-auto mt-1.5';
+                    tick.appendChild(mark);
+                    container.appendChild(tick);
+                }
+            })();
+
+            // 옵션 버튼 스타일 토글 헬퍼
+            function setOptionBtnStyle(btn, active) {
+                const dot = btn.querySelector('.dot');
+                if (active) {
+                    btn.classList.add('border-naver', 'text-naver', 'bg-naver/5', 'dark:bg-naver/10');
+                    btn.classList.remove('border-zinc-200', 'dark:border-zinc-700', 'text-zinc-600', 'dark:text-zinc-300');
+                    dot.classList.add('bg-naver');
+                    dot.classList.remove('bg-zinc-300', 'dark:bg-zinc-600');
+                } else {
+                    btn.classList.remove('border-naver', 'text-naver', 'bg-naver/5', 'dark:bg-naver/10');
+                    btn.classList.add('border-zinc-200', 'dark:border-zinc-700', 'text-zinc-600', 'dark:text-zinc-300');
+                    dot.classList.remove('bg-naver');
+                    dot.classList.add('bg-zinc-300', 'dark:bg-zinc-600');
+                }
+            }
+
+            document.getElementById('opt24Hour').addEventListener('click', function () {
+                state.is24Hour = !state.is24Hour;
+                setOptionBtnStyle(this, state.is24Hour);
+            });
+
+            document.getElementById('optMillis').addEventListener('click', function () {
+                state.showMillis = !state.showMillis;
+                setOptionBtnStyle(this, state.showMillis);
+                clockMillisEl.classList.toggle('hidden', !state.showMillis);
+            });
+
+            document.getElementById('optAnalog').addEventListener('click', function () {
+                state.isAnalog = !state.isAnalog;
+                setOptionBtnStyle(this, state.isAnalog);
+                digitalClockView.classList.toggle('hidden', state.isAnalog);
+                analogClockView.classList.toggle('hidden', !state.isAnalog);
+            });
+
+            document.getElementById('optTickSound').addEventListener('click', async function () {
+                await ensureAudioReady();
+                state.tickSound = !state.tickSound;
+                setOptionBtnStyle(this, state.tickSound);
+                showToast(state.tickSound ? '초침 소리가 켜졌습니다.' : '초침 소리가 꺼졌습니다.');
+            });
+
+            function updateMainClock(now) {
+                const year = now.getFullYear();
+                const month = now.getMonth() + 1;
+                const date = now.getDate();
+                const dayName = DAYS_KO[now.getDay()];
+                const hours = now.getHours();
+                const minutes = now.getMinutes();
+                const seconds = now.getSeconds();
+                const ms = now.getMilliseconds();
+
+                // 날짜 업데이트
+                clockDateEl.textContent = `${year}년 ${month}월 ${date}일 (${dayName})`;
+
+                // 디지털 시계 업데이트
+                if (state.is24Hour) {
+                    clockAmPmEl.classList.add('hidden');
+                    clockTimeMainEl.textContent = `${pad2(hours)}:${pad2(minutes)}:${pad2(seconds)}`;
+                } else {
+                    clockAmPmEl.classList.remove('hidden');
+                    clockAmPmEl.textContent = hours >= 12 ? '오후' : '오전';
+                    const h12 = hours % 12 || 12;
+                    clockTimeMainEl.textContent = `${pad2(h12)}:${pad2(minutes)}:${pad2(seconds)}`;
+                }
+
+                if (state.showMillis) {
+                    clockMillisEl.textContent = `.${pad2(Math.floor(ms / 10))}`;
+                }
+
+                // 아날로그 시계 바늘 각도 계산
+                if (state.isAnalog) {
+                    const secDeg = (seconds + ms / 1000) * 6;
+                    const minDeg = (minutes + seconds / 60) * 6;
+                    const hourDeg = ((hours % 12) + minutes / 60) * 30;
+                    handSecond.style.transform = `translateX(-50%) rotate(${secDeg}deg)`;
+                    handMinute.style.transform = `translateX(-50%) rotate(${minDeg}deg)`;
+                    handHour.style.transform = `translateX(-50%) rotate(${hourDeg}deg)`;
+                }
+
+                // 초 변경 시 실행되는 작업 (초침 소리, 알람 체크, 세계시간 갱신)
+                if (seconds !== state.lastSecond) {
+                    state.lastSecond = seconds;
+                    if (state.tickSound && state.activeTab === 'clock') {
+                        playTick();
+                    }
+                    checkAlarms(now);
+                    if (state.activeTab === 'world') {
+                        updateWorldClocks();
+                    }
+                }
+            }
+
+            // =========================================================================
+            // 7. 스톱워치 (Stopwatch)
+            // =========================================================================
+            const swMainEl = document.getElementById('swMain');
+            const swCentisEl = document.getElementById('swCentis');
+            const swLapCurrentEl = document.getElementById('swLapCurrent');
+            const btnSwStartPause = document.getElementById('btnSwStartPause');
+            const btnSwLap = document.getElementById('btnSwLap');
+            const btnSwReset = document.getElementById('btnSwReset');
+            const swLapContainer = document.getElementById('swLapContainer');
+            const swLapList = document.getElementById('swLapList');
+
+            function formatSwTime(ms) {
+                const totalSec = Math.floor(ms / 1000);
+                const hrs = Math.floor(totalSec / 3600);
+                const mins = Math.floor((totalSec % 3600) / 60);
+                const secs = totalSec % 60;
+                const centis = Math.floor((ms % 1000) / 10);
+                const mainStr = hrs > 0 ? `${pad2(hrs)}:${pad2(mins)}:${pad2(secs)}` : `${pad2(mins)}:${pad2(secs)}`;
+                return { mainStr, centisStr: `.${pad2(centis)}` };
+            }
+
+            function renderSwDisplay(elapsedMs) {
+                const { mainStr, centisStr } = formatSwTime(elapsedMs);
+                swMainEl.textContent = mainStr;
+                swCentisEl.textContent = centisStr;
+
+                if (state.swLaps.length > 0) {
+                    const curLap = formatSwTime(elapsedMs - state.swLastLapTotal);
+                    swLapCurrentEl.textContent = `현재 구간 ${curLap.mainStr}${curLap.centisStr}`;
+                } else {
+                    swLapCurrentEl.textContent = '';
+                }
+            }
+
+            function renderSwLaps() {
+                if (state.swLaps.length === 0) {
+                    swLapContainer.classList.add('hidden');
+                    swLapList.innerHTML = '';
+                    return;
+                }
+                swLapContainer.classList.remove('hidden');
+
+                // 최단/최장 구간 찾기 (2개 이상일 때)
+                let minLap = Infinity, maxLap = -1;
+                if (state.swLaps.length >= 2) {
+                    state.swLaps.forEach(l => {
+                        if (l.split < minLap) minLap = l.split;
+                        if (l.split > maxLap) maxLap = l.split;
+                    });
+                }
+
+                swLapList.innerHTML = state.swLaps.map((lap, idx) => {
+                    const lapNum = state.swLaps.length - idx;
+                    const splitFmt = formatSwTime(lap.split);
+                    const totalFmt = formatSwTime(lap.total);
+                    let badge = '';
+                    let rowColor = '';
+                    if (state.swLaps.length >= 2) {
+                        if (lap.split === minLap) {
+                            badge = '<span class="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-naver/15 text-naver font-bold">최고</span>';
+                            rowColor = 'text-naver font-semibold';
+                        } else if (lap.split === maxLap) {
+                            badge = '<span class="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-red-500/15 text-red-500 font-bold">최저</span>';
+                            rowColor = 'text-red-500';
+                        }
+                    }
+                    return `
+                        <tr class="hover:bg-zinc-50 dark:hover:bg-zinc-800/40">
+                            <td class="py-2.5 px-4 font-medium text-zinc-500 dark:text-zinc-400">구간 ${pad2(lapNum)}${badge}</td>
+                            <td class="py-2.5 px-4 text-right ${rowColor}">${splitFmt.mainStr}${splitFmt.centisStr}</td>
+                            <td class="py-2.5 px-4 text-right font-semibold text-zinc-800 dark:text-zinc-200">${totalFmt.mainStr}${totalFmt.centisStr}</td>
+                        </tr>
+                    `;
+                }).join('');
+            }
+
+            btnSwStartPause.addEventListener('click', () => {
+                if (!state.swRunning) {
+                    state.swRunning = true;
+                    state.swStartTime = performance.now() - state.swElapsed;
+                    btnSwStartPause.textContent = '일시정지';
+                    btnSwStartPause.classList.remove('bg-naver', 'hover:bg-naver-hover');
+                    btnSwStartPause.classList.add('bg-red-500', 'hover:bg-red-600');
+                    btnSwLap.disabled = false;
+                    btnSwReset.disabled = false;
+                } else {
+                    state.swRunning = false;
+                    state.swElapsed = performance.now() - state.swStartTime;
+                    btnSwStartPause.textContent = '계속';
+                    btnSwStartPause.classList.add('bg-naver', 'hover:bg-naver-hover');
+                    btnSwStartPause.classList.remove('bg-red-500', 'hover:bg-red-600');
+                    btnSwLap.disabled = true;
+                }
+            });
+
+            btnSwLap.addEventListener('click', () => {
+                if (!state.swRunning) return;
+                const currentTotal = performance.now() - state.swStartTime;
+                const split = currentTotal - state.swLastLapTotal;
+                state.swLastLapTotal = currentTotal;
+                state.swLaps.unshift({ split, total: currentTotal });
+                renderSwLaps();
+            });
+
+            btnSwReset.addEventListener('click', () => {
+                state.swRunning = false;
+                state.swElapsed = 0;
+                state.swLastLapTotal = 0;
+                state.swLaps = [];
+                btnSwStartPause.textContent = '시작';
+                btnSwStartPause.classList.add('bg-naver', 'hover:bg-naver-hover');
+                btnSwStartPause.classList.remove('bg-red-500', 'hover:bg-red-600');
+                btnSwLap.disabled = true;
+                btnSwReset.disabled = true;
+                renderSwDisplay(0);
+                renderSwLaps();
+            });
+
+            // =========================================================================
+            // 8. 타이머 (Timer)
+            // =========================================================================
+            const timerHourInput = document.getElementById('timerHour');
+            const timerMinInput = document.getElementById('timerMin');
+            const timerSecInput = document.getElementById('timerSec');
+            const timerSetupView = document.getElementById('timerSetupView');
+            const timerRunningView = document.getElementById('timerRunningView');
+            const timerCountdownText = document.getElementById('timerCountdownText');
+            const timerEndTimeEl = document.getElementById('timerEndTime');
+            const timerProgressCircle = document.getElementById('timerProgressCircle');
+            const btnTimerStartPause = document.getElementById('btnTimerStartPause');
+            const btnTimerReset = document.getElementById('btnTimerReset');
+            const CIRCLE_CIRCUMFERENCE = 2 * Math.PI * 54; // ~339.292
+
+            // 입력값 포맷 보정
+            [timerHourInput, timerMinInput, timerSecInput].forEach(inp => {
+                inp.addEventListener('change', () => {
+                    let val = parseInt(inp.value, 10) || 0;
+                    const max = parseInt(inp.max, 10);
+                    val = Math.max(0, Math.min(max, val));
+                    inp.value = pad2(val);
+                });
+            });
+
+            // 빠른 시간 추가 프리셋
+            document.querySelectorAll('.timer-preset').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const addSec = parseInt(btn.dataset.addSec, 10);
+                    let total = (parseInt(timerHourInput.value, 10) || 0) * 3600
+                              + (parseInt(timerMinInput.value, 10) || 0) * 60
+                              + (parseInt(timerSecInput.value, 10) || 0)
+                              + addSec;
+                    total = Math.min(total, 99 * 3600 + 59 * 60 + 59);
+                    timerHourInput.value = pad2(Math.floor(total / 3600));
+                    timerMinInput.value = pad2(Math.floor((total % 3600) / 60));
+                    timerSecInput.value = pad2(total % 60);
+                });
+            });
+
+            function updateTimerUI(remainingMs) {
+                const secCeil = Math.ceil(remainingMs / 1000);
+                const h = Math.floor(secCeil / 3600);
+                const m = Math.floor((secCeil % 3600) / 60);
+                const s = secCeil % 60;
+                timerCountdownText.textContent = h > 0 ? `${pad2(h)}:${pad2(m)}:${pad2(s)}` : `${pad2(m)}:${pad2(s)}`;
+
+                const ratio = state.timerTotalMs > 0 ? Math.max(0, remainingMs / state.timerTotalMs) : 0;
+                timerProgressCircle.style.strokeDashoffset = CIRCLE_CIRCUMFERENCE * (1 - ratio);
+            }
+
+            function resetTimer() {
+                state.timerRunning = false;
+                state.timerPaused = false;
+                state.timerRemainingMs = 0;
+                timerSetupView.classList.remove('hidden');
+                timerRunningView.classList.add('hidden');
+                timerRunningView.classList.remove('flex');
+                btnTimerStartPause.textContent = '시작';
+                btnTimerStartPause.classList.add('bg-naver', 'hover:bg-naver-hover');
+                btnTimerStartPause.classList.remove('bg-amber-500', 'hover:bg-amber-600');
+            }
+
+            btnTimerStartPause.addEventListener('click', async () => {
+                await ensureAudioReady();
+
+                if (!state.timerRunning && !state.timerPaused) {
+                    // 새로 시작
+                    const h = parseInt(timerHourInput.value, 10) || 0;
+                    const m = parseInt(timerMinInput.value, 10) || 0;
+                    const s = parseInt(timerSecInput.value, 10) || 0;
+                    const totalMs = (h * 3600 + m * 60 + s) * 1000;
+                    if (totalMs <= 0) {
+                        showToast('타이머 시간을 1초 이상 설정해 주세요.');
+                        return;
+                    }
+                    state.timerTotalMs = totalMs;
+                    state.timerRemainingMs = totalMs;
+                    state.timerEndTimestamp = Date.now() + totalMs;
+                    state.timerRunning = true;
+
+                    const endDt = new Date(state.timerEndTimestamp);
+                    timerEndTimeEl.textContent = `종료 예정 ${endDt.getHours() >= 12 ? '오후' : '오전'} ${pad2(endDt.getHours() % 12 || 12)}:${pad2(endDt.getMinutes())}`;
+
+                    timerSetupView.classList.add('hidden');
+                    timerRunningView.classList.remove('hidden');
+                    timerRunningView.classList.add('flex');
+                    btnTimerStartPause.textContent = '일시정지';
+                    btnTimerStartPause.classList.remove('bg-naver', 'hover:bg-naver-hover');
+                    btnTimerStartPause.classList.add('bg-amber-500', 'hover:bg-amber-600');
+                    updateTimerUI(totalMs);
+                } else if (state.timerRunning) {
+                    // 일시정지
+                    state.timerRunning = false;
+                    state.timerPaused = true;
+                    state.timerRemainingMs = Math.max(0, state.timerEndTimestamp - Date.now());
+                    btnTimerStartPause.textContent = '계속';
+                    btnTimerStartPause.classList.add('bg-naver', 'hover:bg-naver-hover');
+                    btnTimerStartPause.classList.remove('bg-amber-500', 'hover:bg-amber-600');
+                    timerEndTimeEl.textContent = '일시정지됨';
+                } else if (state.timerPaused) {
+                    // 재개
+                    state.timerRunning = true;
+                    state.timerPaused = false;
+                    state.timerEndTimestamp = Date.now() + state.timerRemainingMs;
+                    const endDt = new Date(state.timerEndTimestamp);
+                    timerEndTimeEl.textContent = `종료 예정 ${endDt.getHours() >= 12 ? '오후' : '오전'} ${pad2(endDt.getHours() % 12 || 12)}:${pad2(endDt.getMinutes())}`;
+                    btnTimerStartPause.textContent = '일시정지';
+                    btnTimerStartPause.classList.remove('bg-naver', 'hover:bg-naver-hover');
+                    btnTimerStartPause.classList.add('bg-amber-500', 'hover:bg-amber-600');
+                }
+            });
+
+            btnTimerReset.addEventListener('click', resetTimer);
+
+            // =========================================================================
+            // 9. 알람 (Alarm)
+            // =========================================================================
+            const alarmListEl = document.getElementById('alarmList');
+            const alarmEmptyEl = document.getElementById('alarmEmpty');
+            const alarmBadgeEl = document.getElementById('alarmBadge');
+
+            function saveAlarms() {
+                try {
+                    localStorage.setItem('naver_clock_alarms', JSON.stringify(state.alarms));
+                } catch (e) {}
+            }
+
+            function loadAlarms() {
+                try {
+                    const raw = localStorage.getItem('naver_clock_alarms');
+                    if (raw) state.alarms = JSON.parse(raw);
+                } catch (e) {
+                    state.alarms = [];
+                }
+                renderAlarms();
+            }
+
+            function addAlarmItem(hour24, minute, label) {
+                state.alarms.push({
+                    id: Date.now() + Math.random(),
+                    hour: hour24,
+                    minute: minute,
+                    label: label.trim() || '알람',
+                    enabled: true
+                });
+                state.alarms.sort((a, b) => (a.hour * 60 + a.minute) - (b.hour * 60 + b.minute));
+                saveAlarms();
+                renderAlarms();
+            }
+
+            function renderAlarms() {
+                const activeCount = state.alarms.filter(a => a.enabled).length;
+                if (activeCount > 0) {
+                    alarmBadgeEl.textContent = activeCount;
+                    alarmBadgeEl.classList.remove('hidden');
+                } else {
+                    alarmBadgeEl.classList.add('hidden');
+                }
+
+                if (state.alarms.length === 0) {
+                    alarmEmptyEl.classList.remove('hidden');
+                    alarmListEl.innerHTML = '';
+                    return;
+                }
+                alarmEmptyEl.classList.add('hidden');
+
+                alarmListEl.innerHTML = state.alarms.map(alarm => {
+                    const isPm = alarm.hour >= 12;
+                    const h12 = alarm.hour % 12 || 12;
+                    return `
+                        <div class="flex items-center justify-between p-3.5 rounded-xl border border-zinc-200/80 dark:border-zinc-800 bg-white dark:bg-zinc-900/80 transition-opacity ${alarm.enabled ? '' : 'opacity-50'}">
+                            <div class="flex items-center gap-3">
+                                <div class="flex items-baseline gap-1.5">
+                                    <span class="text-xs font-bold ${alarm.enabled ? 'text-naver' : 'text-zinc-400'}">${isPm ? '오후' : '오전'}</span>
+                                    <span class="text-2xl font-extrabold tabular-nums">${pad2(h12)}:${pad2(alarm.minute)}</span>
+                                </div>
+                                <span class="text-xs text-zinc-500 dark:text-zinc-400 truncate max-w-[130px] sm:max-w-[200px]">${alarm.label.replace(/</g, '&lt;')}</span>
+                            </div>
+                            <div class="flex items-center gap-3">
+                                <!-- 활성화 토글 -->
+                                <button type="button" data-toggle-alarm="${alarm.id}" aria-label="알람 켜기/끄기"
+                                    class="w-11 h-6 rounded-full p-0.5 transition-colors ${alarm.enabled ? 'bg-naver' : 'bg-zinc-300 dark:bg-zinc-700'}">
+                                    <div class="w-5 h-5 rounded-full bg-white shadow-sm transform transition-transform ${alarm.enabled ? 'translate-x-5' : 'translate-x-0'}"></div>
+                                </button>
+                                <!-- 삭제 버튼 -->
+                                <button type="button" data-del-alarm="${alarm.id}" aria-label="알람 삭제"
+                                    class="p-1.5 text-zinc-400 hover:text-red-500 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                                    </svg>
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            document.getElementById('btnAddAlarm').addEventListener('click', async () => {
+                await ensureAudioReady();
+                const ampm = document.getElementById('alarmAmPm').value;
+                let h = parseInt(document.getElementById('alarmHour').value, 10);
+                let m = parseInt(document.getElementById('alarmMin').value, 10);
+                const label = document.getElementById('alarmLabel').value;
+
+                if (isNaN(h) || h < 1 || h > 12 || isNaN(m) || m < 0 || m > 59) {
+                    showToast('올바른 시간(1~12시, 0~59분)을 입력해 주세요.');
+                    return;
+                }
+
+                let hour24 = h % 12;
+                if (ampm === 'PM') hour24 += 12;
+
+                addAlarmItem(hour24, m, label);
+                document.getElementById('alarmLabel').value = '';
+                showToast(`${ampm === 'AM' ? '오전' : '오후'} ${pad2(h)}:${pad2(m)} 알람이 추가되었습니다.`);
+            });
+
+            alarmListEl.addEventListener('click', (e) => {
+                const toggleBtn = e.target.closest('[data-toggle-alarm]');
+                if (toggleBtn) {
+                    const id = Number(toggleBtn.dataset.toggleAlarm);
+                    const target = state.alarms.find(a => a.id === id);
+                    if (target) {
+                        target.enabled = !target.enabled;
+                        saveAlarms();
+                        renderAlarms();
+                    }
+                    return;
+                }
+                const delBtn = e.target.closest('[data-del-alarm]');
+                if (delBtn) {
+                    const id = Number(delBtn.dataset.delAlarm);
+                    state.alarms = state.alarms.filter(a => a.id !== id);
+                    saveAlarms();
+                    renderAlarms();
+                }
+            });
+
+            function checkAlarms(now) {
+                const h = now.getHours();
+                const m = now.getMinutes();
+                const s = now.getSeconds();
+                const key = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}-${h}-${m}`;
+
+                if (s === 0 && key !== state.lastTriggeredMinuteKey) {
+                    const matched = state.alarms.find(a => a.enabled && a.hour === h && a.minute === m);
+                    if (matched) {
+                        state.lastTriggeredMinuteKey = key;
+                        const isPm = h >= 12;
+                        const h12 = h % 12 || 12;
+                        openAlertModal(
+                            matched.label,
+                            `${isPm ? '오후' : '오전'} ${pad2(h12)}:${pad2(m)} 알람이 울립니다.`,
+                            true,
+                            matched.label
+                        );
+                    }
+                }
+            }
+
+            // =========================================================================
+            // 10. 세계시간 (World Clock)
+            // =========================================================================
+            const worldClockGrid = document.getElementById('worldClockGrid');
+
+            function updateWorldClocks() {
+                const now = new Date();
+                // 서울 기준 오프셋 계산용
+                const seoulParts = new Intl.DateTimeFormat('en-US', {
+                    timeZone: 'Asia/Seoul',
+                    year: 'numeric', month: 'numeric', day: 'numeric',
+                    hour: 'numeric', minute: 'numeric', hour12: false
+                }).formatToParts(now);
+                const getPart = (parts, type) => Number(parts.find(p => p.type === type).value);
+                const seoulEpoch = Date.UTC(
+                    getPart(seoulParts, 'year'),
+                    getPart(seoulParts, 'month') - 1,
+                    getPart(seoulParts, 'day'),
+                    getPart(seoulParts, 'hour') % 24,
+                    getPart(seoulParts, 'minute')
+                );
+
+                worldClockGrid.innerHTML = WORLD_CITIES.map(city => {
+                    const parts = new Intl.DateTimeFormat('en-US', {
+                        timeZone: city.tz,
+                        year: 'numeric', month: 'numeric', day: 'numeric',
+                        weekday: 'short',
+                        hour: 'numeric', minute: 'numeric', second: 'numeric', hour12: false
+                    }).formatToParts(now);
+
+                    const cYear = getPart(parts, 'year');
+                    const cMonth = getPart(parts, 'month');
+                    const cDay = getPart(parts, 'day');
+                    const cHour = getPart(parts, 'hour') % 24;
+                    const cMin = getPart(parts, 'minute');
+
+                    const cityEpoch = Date.UTC(cYear, cMonth - 1, cDay, cHour, cMin);
+                    const diffHours = Math.round((cityEpoch - seoulEpoch) / (1000 * 60 * 60));
+                    const diffText = diffHours === 0 ? '시차 없음' : (diffHours > 0 ? `+${diffHours}시간` : `${diffHours}시간`);
+
+                    const isPm = cHour >= 12;
+                    const h12 = cHour % 12 || 12;
+                    const isSeoul = city.tz === 'Asia/Seoul';
+
+                    return `
+                        <div class="p-3.5 rounded-xl border ${isSeoul ? 'border-naver/40 bg-naver/5 dark:bg-naver/10' : 'border-zinc-200/80 dark:border-zinc-800 bg-white dark:bg-zinc-900/70'} flex items-center justify-between">
+                            <div>
+                                <div class="flex items-center gap-1.5">
+                                    <span class="font-bold text-sm text-zinc-900 dark:text-white">${city.name}</span>
+                                    <span class="text-[11px] text-zinc-400">${city.country}</span>
+                                </div>
+                                <div class="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                                    ${cMonth}월 ${cDay}일 · <span class="${diffHours === 0 ? 'text-naver font-medium' : ''}">${diffText}</span>
+                                </div>
+                            </div>
+                            <div class="text-right tabular-nums">
+                                <span class="text-[11px] font-bold ${isSeoul ? 'text-naver' : 'text-zinc-400'} mr-1">${isPm ? '오후' : '오전'}</span>
+                                <span class="text-xl font-extrabold text-zinc-900 dark:text-white">${pad2(h12)}:${pad2(cMin)}</span>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            // =========================================================================
+            // 11. 메인 애니메이션 루프 (부드러운 밀리초/스톱워치/타이머 갱신)
+            // =========================================================================
+            function mainLoop() {
+                const now = new Date();
+
+                // 1) 현재시간 갱신
+                updateMainClock(now);
+
+                // 2) 스톱워치 갱신
+                if (state.swRunning) {
+                    const elapsed = performance.now() - state.swStartTime;
+                    renderSwDisplay(elapsed);
+                }
+
+                // 3) 타이머 갱신
+                if (state.timerRunning) {
+                    const remaining = state.timerEndTimestamp - Date.now();
+                    if (remaining <= 0) {
+                        updateTimerUI(0);
+                        resetTimer();
+                        openAlertModal('타이머 종료', '설정한 타이머 시간이 완료되었습니다.', false);
+                    } else {
+                        updateTimerUI(remaining);
+                    }
+                }
+
+                requestAnimationFrame(mainLoop);
+            }
+
+            // 초기화 및 실행
+            window.addEventListener('load', () => {
+                loadAlarms();
+                updateWorldClocks();
+                requestAnimationFrame(mainLoop);
+            });
+        })();
+    </script>
+</body>
+</html>
